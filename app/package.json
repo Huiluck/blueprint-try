@@ -12,6 +12,8 @@
   "scripts": {
     "prepare:cli": "node scripts/source-cli.mjs --prepare",
     "prepare:runtime": "node scripts/prepare.mjs",
+    "prepare:office": "node scripts/prepare-office-resources.mjs",
+    "prepare:browser": "node scripts/browser-assets.mjs",
     "start": "npm run prepare:runtime && electron .",
     "test": "node scripts/test-runner.mjs",
     "smoke": "npm run prepare:runtime && node scripts/smoke.mjs",

@@ -96,6 +96,15 @@ npm --prefix app run dist
 
 `npm --prefix app run prepare:runtime` 单独生成 `app/.build/runtime`；其 `runtime-manifest.json` 记录 `engine`（应为 `0.2.1-rc.5`）、`node`（内置 Node，`v22.23.3`）与五个补丁的 SHA-256（`patchSha256`、`externalPatchSha256`、`nativeReadPatchSha256`、`previewReadRecoveryPatchSha256`、`toolJsonRepairPatchSha256`），补丁重复执行应为无操作。
 
+Office／浏览器执行能力还需要单独准备原生资源（`prepare:runtime` 不自动下载）：
+
+```sh
+npm --prefix app run prepare:office    # Python + 官方 Office 技能 → app/.build/native-resources/{primary-runtime,office-skills}
+npm --prefix app run prepare:browser   # Chromium + browser-manifest.json → app/.build/native-resources/browser
+```
+
+`prepare:office` 下载锁定的 Python 与 wheel（安装后约 145 MB，缓存约 55 MB），先校验固定版本构建器脚本的 SHA-256，再用文档往返校验 payload；rc.5 的技能包不再提供 alpha.2 smoke 需要的 `office-skills/scripts/check_office.py`，脚本会打印提示并改用等价的本地校验。`prepare:browser` 按固定 Playwright 版本安装 Chromium 并写 `browser-manifest.json`，本机已预热时只补 manifest。Windows 上 rc.5 的受限子进程无法创建命名管道，浏览器 MCP 会以 `spawn EPERM` 启动失败，因此 `执行能力` 不在 Windows 上把 browser 标为 ready；详见状态文档 §3 与 [issue #3](https://github.com/Huiluck/blueprint-try/issues/3)。
+
 没有公证或代码签名时，第一次打开会被系统拦下。macOS 的 DMG 安装窗口写着打开方法，右下角另放 `打不开请看.txt`；Windows 会显示 SmartScreen，点「更多信息」→「仍要运行」。DMG 背景和说明文件在 `app/installer/`，改了背景文字后运行 `node app/scripts/dmg-background.mjs` 重出图。
 
 发新版用 `npm --prefix app run release`：版本号末位加一，打包，再把同一份源码导出到 `发布/Blueprint`（公开仓库自己的 git 副本），提交并打 `v版本号` 标签；确认后加 `--publish` 推送源码，并在同名标签上建 GitHub Release、上传当前平台的安装包与发布说明。第一次发布先在 GitHub 建一个空的公开仓库，用 `--remote <地址>` 接上。其余参数见 `app/scripts/release.mjs` 开头。
