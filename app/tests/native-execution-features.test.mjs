@@ -32,6 +32,16 @@ const entries = Object.fromEntries(Object.entries({ presentation: 'dsh-agent-too
 const call = (id, name, args) => ({ type: 'tool-call', id: sdk['dsh-llm'].ToolCallId(id), name, arguments: JSON.stringify(args) })
 const resources = fileURLToPath(new URL('../.build/native-resources', import.meta.url))
 
+// rc.5 把 LibreOffice Kit 的 node/cli 绝对路径以 JSON 追加在 render/recalculate/export-pdf 技能正文末尾。
+function officeKit(content, name) {
+  const marker = '## Installed LibreOffice Kit'
+  const at = content.indexOf(marker)
+  assert.notEqual(at, -1, name + ' 应携带 LibreOffice Kit 路径')
+  const start = content.indexOf('{', at), end = content.lastIndexOf('}')
+  assert.ok(start !== -1 && end > start, name + ' 的 kit 路径不是 JSON 对象')
+  return JSON.parse(content.slice(start, end + 1)).libreofficeKit
+}
+
 async function fixture(t, options = {}) {
   const root = await mkdtemp(join(项目路径, '官方执行能力核对-')), ctx = new sdk.cordis.Context(), requests = [], children = [], counts = new Map()
   t.after(async () => { await ctx.fiber.dispose(); 关名册(root); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) })
@@ -138,9 +148,10 @@ test('Office 官方技能与共享 Python 真正生成并重读 Word、Excel、P
   // rc.5 的 LibreOffice Kit 路径只由 render/recalculate/export-pdf 三个技能正文携带；
   // 工具结果正文会被截断，因此直接读 provider 的完整内容验证 kit 路径可执行。
   assert.match(JSON.stringify(result), /LibreOffice|libreoffice/)
-  const renderSkill = await f.ctx.blueprintExecutionFeatures.officeContent('office-render')
-  const kit = JSON.parse(renderSkill.match(/\{\s*"libreofficeKit"[\s\S]*$/)[0]).libreofficeKit
-  assert.ok(existsSync(kit.node) && existsSync(kit.cli), JSON.stringify(kit))
+  for (const name of ['office-render', 'office-recalculate', 'office-export-pdf']) {
+    const kit = officeKit(await f.ctx.blueprintExecutionFeatures.officeContent(name), name)
+    assert.ok(existsSync(kit.node) && existsSync(kit.cli), JSON.stringify({ name, kit }))
+  }
   // python-build-standalone 在 Windows 是 python.exe，macOS/Linux 是 bin/python3。
   const python = join(resources, 'primary-runtime/dependencies/python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
   const code = `from pathlib import Path
@@ -152,7 +163,7 @@ d=Document();d.add_paragraph('42');d.save(p/'核对文档.docx');assert Document
 w=Workbook();w.active['A1']=42;w.save(p/'核对表格.xlsx');assert load_workbook(p/'核对表格.xlsx').active['A1'].value==42
 r=Presentation();r.slides.add_slide(r.slide_layouts[6]);r.save(p/'核对演示.pptx');assert len(Presentation(p/'核对演示.pptx').slides)==1
 print('verified: three Office formats')`
-  assert.match(execFileSync(python, ['-c', code], { encoding: 'utf8' }), /verified/)
+  assert.match(execFileSync(python, ['-I', '-B', '-c', code], { encoding: 'utf8' }), /verified/)
   const catalog = await f.ctx.blueprintExecutionFeatures.officeCatalog()
   assert.deepEqual(catalog.map(row => row.name).sort(), ['office', 'office-docx', 'office-export-pdf', 'office-pptx', 'office-recalculate', 'office-render', 'office-xlsx'])
 })

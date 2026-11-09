@@ -14,22 +14,39 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 function verifyOfficePayload(primaryRuntime, officeSkills) {
   const python = join(primaryRuntime, 'dependencies/python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
   if (!existsSync(python)) throw new Error('primary runtime 缺少 Python 解释器：' + python)
-  const versions = JSON.parse(readFileSync(join(primaryRuntime, 'runtime.json'), 'utf8')).pythonPackages
-  const code = `import json
-import importlib.metadata
+  const runtime = JSON.parse(readFileSync(join(primaryRuntime, 'runtime.json'), 'utf8'))
+  const versions = runtime.pythonPackages
+  const versionTuple = JSON.stringify(runtime.python.split('.').map(Number))
+  const code = `import importlib.metadata
+import json
+import sys
 from pathlib import Path
 import tempfile
+
+import numpy
+import pandas
+from PIL import Image
 from docx import Document
 from pptx import Presentation
 from openpyxl import Workbook, load_workbook
 
+assert list(sys.version_info[:3]) == ${versionTuple}, sys.version
 versions = json.loads(${JSON.stringify(JSON.stringify(versions))})
+declared = {name.lower().replace('_', '-') for name in versions}
+installed = {distribution.metadata['Name'].lower().replace('_', '-') for distribution in importlib.metadata.distributions()} - {'pip'}
+assert installed == declared, {'unexpected': sorted(installed - declared), 'missing': sorted(declared - installed)}
 for name, expected in versions.items():
     actual = importlib.metadata.version(name)
     assert actual == expected, (name, actual, expected)
 
+assert numpy.arange(4).sum() == 6
+assert pandas.DataFrame({'n': [1, 2]}).n.sum() == 3
+
 with tempfile.TemporaryDirectory(prefix='blueprint-office-verify-') as raw:
     root = Path(raw)
+    Image.new('RGB', (8, 8), '#2878bc').save(root / 'a.png')
+    with Image.open(root / 'a.png') as restored:
+        assert restored.size == (8, 8)
     document = Document(); document.add_paragraph('42'); document.save(root / 'a.docx')
     assert Document(root / 'a.docx').paragraphs[0].text == '42'
     workbook = Workbook(); workbook.active['A1'] = 42; workbook.save(root / 'a.xlsx')
@@ -37,9 +54,11 @@ with tempfile.TemporaryDirectory(prefix='blueprint-office-verify-') as raw:
     presentation = Presentation(); presentation.slides.add_slide(presentation.slide_layouts[6]); presentation.save(root / 'a.pptx')
     assert len(Presentation(root / 'a.pptx').slides) == 1
 print('office-payload-ok')`
-  const output = execFileSync(python, ['-I', '-B', '-c', code], { encoding: 'utf8', timeout: 120_000 })
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/(?:KEY|SECRET|TOKEN|PASSWORD)/iu.test(name)))
+  const options = { encoding: 'utf8', timeout: 120_000, env: environment }
+  const output = execFileSync(python, ['-I', '-B', '-c', code], options)
   if (!output.includes('office-payload-ok')) throw new Error('Office payload 校验失败：' + output)
-  execFileSync(python, ['-I', '-B', '-m', 'pip', 'check'], { encoding: 'utf8', timeout: 120_000 })
+  execFileSync(python, ['-I', '-B', '-m', 'pip', 'check'], options)
   for (const name of ['office', 'office-docx', 'office-pptx', 'office-xlsx', 'office-render', 'office-export-pdf', 'office-recalculate']) {
     const skill = join(officeSkills, name, 'SKILL.md')
     if (!existsSync(skill)) throw new Error('缺少官方 Office 技能资源：' + skill)
