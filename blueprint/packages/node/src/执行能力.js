@@ -26,8 +26,12 @@ class 执行能力服务 extends Service {
   }
   async readiness() {
     const file = async path => !!path && (await stat(path).catch(() => null))?.isFile() === true
-    return { ptc: true, workflow: true, browser: await file(this.config.browserExecutable),
-      office: await file(join(this.config.primaryRuntime, 'dependencies/python/bin/python3')) }
+    // python-build-standalone 的解释器位置按平台不同：Windows 是 dependencies/python/python.exe，macOS/Linux 是 bin/python3。
+    const python = join(this.config.primaryRuntime, 'dependencies/python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
+    // rc.5 Windows 上浏览器 MCP 依赖管道 stdio，受限子进程无法启动浏览器（spawn EPERM）；
+    // 在 product 级加固前不在 Windows 上宣称 ready（见状态文档 §3 与 issue #3）。
+    const browser = process.platform !== 'win32' && await file(this.config.browserExecutable)
+    return { ptc: true, workflow: true, browser, office: await file(python) }
   }
   async officeCatalog() {
     if (!(await this.readiness()).office) return []
