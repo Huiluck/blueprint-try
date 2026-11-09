@@ -103,7 +103,7 @@ npm --prefix app run prepare:office    # Python + 官方 Office 技能 → app/.
 npm --prefix app run prepare:browser   # Chromium + browser-manifest.json → app/.build/native-resources/browser
 ```
 
-`prepare:office` 下载锁定的 Python 与 wheel（安装后约 145 MB，缓存约 55 MB），先校验固定版本构建器脚本的 SHA-256，再用文档往返校验 payload；rc.5 的技能包不再提供 alpha.2 smoke 需要的 `office-skills/scripts/check_office.py`，脚本会打印提示并改用等价的本地校验。`prepare:browser` 按固定 Playwright 版本安装 Chromium 并写 `browser-manifest.json`，本机已预热时只补 manifest。Windows 上 rc.5 的受限子进程无法创建命名管道，浏览器 MCP 会以 `spawn EPERM` 启动失败，因此 `执行能力` 不在 Windows 上把 browser 标为 ready；详见状态文档 §3 与 [issue #3](https://github.com/Huiluck/blueprint-try/issues/3)。
+`prepare:office` 下载锁定的 Python 与 wheel（安装后约 145 MB，缓存约 55 MB），先校验固定版本构建器脚本的 SHA-256，再用文档往返校验 payload；rc.5 的技能包不再提供 alpha.2 smoke 需要的 `office-skills/scripts/check_office.py`，脚本会打印提示并改用等价的本地校验。`prepare:browser` 按固定 Playwright 版本安装 Chromium 并写 `browser-manifest.json`，本机已预热时只补 manifest。Windows 上 rc.5 的受限子进程无法创建命名管道，浏览器 MCP 会以 `spawn EPERM` 启动失败，因此 `执行能力` 不在 Windows 上把 browser 标为 ready；详见状态文档 §3 与 [issue #3](https://github.com/Huiluck/blueprint-try/issues/3)。注意：`prepare:runtime` 尚未把 primary-runtime、office-skills 与浏览器 manifest 接线进开发/打包运行目录，当前 Office 测试直接读 `.build/native-resources`；真实 App 的资源接线与 `source-profile-check` 的 rc.5 七项技能断言留待 P2/P3。
 
 没有公证或代码签名时，第一次打开会被系统拦下。macOS 的 DMG 安装窗口写着打开方法，右下角另放 `打不开请看.txt`；Windows 会显示 SmartScreen，点「更多信息」→「仍要运行」。DMG 背景和说明文件在 `app/installer/`，改了背景文字后运行 `node app/scripts/dmg-background.mjs` 重出图。
 
